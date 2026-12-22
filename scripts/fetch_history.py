@@ -134,14 +134,8 @@ if MODE == "full" or not H or not H.get("dates"):
         log.append("hisse kaynağı yanıt vermedi: " + str(probe[0][2]))
     log.append(f"hisse: {ok}/{len(syms)}")
     print("hisse bitti", round(time.time() - t0), "sn", flush=True)
-    # altın: BIST ALTIN sertifikasının seyri, bugünkü gram fiyatına oranlanarak
-    g = gram_now(); alt = H["stocks"].get("ALTIN")
-    if g and alt and alt[-1]:
-        k = g / alt[-1]; H["gold"] = [sig(v * k) if v else None for v in alt]
-    else:
-        log.append("altın geçmişi kurulamadı")
     # fonlar: aylık parçalar halinde
-    fs = {}
+    fs, names = {}, {}
     m_start = start
     while m_start <= TODAY:
         m_end = min(m_start + datetime.timedelta(days=30), TODAY)
@@ -150,9 +144,15 @@ if MODE == "full" or not H or not H.get("dates"):
                 code = r.get("fonKodu"); p = r.get("fiyat"); dt = parse_date(r.get("tarih"))
                 if code and dt and isinstance(p, (int, float)) and p > 0:
                     fs.setdefault(code.upper(), {})[dt] = p
+                    nm = r.get("fonUnvan") or r.get("fonAdi") or ""
+                    if nm: names[code.upper()] = nm
             time.sleep(0.4)
         m_start = m_end + datetime.timedelta(days=1)
     for code, ser in fs.items(): H["funds"][code] = align(ser, dates)
+    up = lambda x: x.replace("i", "İ").upper()
+    H["goldFunds"] = sorted(c for c, nm in names.items() if "ALTIN" in up(nm) and "FON" in up(nm)
+                            and not re.search(r"GÜMÜŞ|KARMA|DEĞİŞKEN|HİSSE|SERBEST|ÇOKLU|EUROBOND|BORÇLANMA|KIYMETLİ MADENLER", up(nm)))
+    log.append(f"altın fonu: {len(H['goldFunds'])}")
     print("fon bitti", len(fs), flush=True)
     log.append(f"fon: {len(fs)}")
 else:
@@ -168,7 +168,6 @@ else:
         else: arr[-1] = sig(v) if v is not None else arr[-1]
     _, fx = tcmb_fx(TODAY)
     for k in ("USD", "EUR", "GBP"): put(H[k], fx.get(k))
-    put(H["gold"], gram_now())
     n = len(dates)
     for grp in ("stocks", "funds"):
         for s, v in prices.get(grp, {}).items():
@@ -182,10 +181,21 @@ else:
     if len(H["dates"]) > 262:
         cut = len(H["dates"]) - 262
         H["dates"] = H["dates"][cut:]
-        for k in ("gold", "USD", "EUR", "GBP"): H[k] = H[k][cut:]
+        for k in ("USD", "EUR", "GBP"): H[k] = H[k][cut:]
         for grp in ("stocks", "funds"):
             for s in H[grp]: H[grp][s] = H[grp][s][cut:]
 
+def gold_index(H):
+    n = len(H["dates"]); idx = []
+    series = [H["funds"].get(c) for c in H.get("goldFunds", [])]
+    series = [a for a in series if a and any(a)]
+    bases = [next((v for v in a if v), None) for a in series]
+    for i in range(n):
+        r = sorted(a[i] / b for a, b in zip(series, bases) if b and i < len(a) and a[i])
+        idx.append(sig(r[len(r) // 2]) if r else None)
+    H["goldIdx"] = idx
+
+gold_index(H)
 H["at"] = datetime.datetime.utcnow().replace(microsecond=0).isoformat() + "Z"
 json.dump(H, open("data/history.json", "w"), ensure_ascii=False, separators=(",", ":"))
 print(MODE, len(H["dates"]), "nokta |", " | ".join(log))

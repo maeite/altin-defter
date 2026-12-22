@@ -490,15 +490,16 @@ function renderH(){
 }
 let HS=null,hsLoading=false,rngW=52;
 async function loadHist(){if(HS||hsLoading)return;hsLoading=true;for(const u of['https://raw.githubusercontent.com/maeite/altin-defter/main/data/history.json','data/history.json']){try{const d=await getJ(u+'?t='+Math.floor(Date.now()/36e5),30000);if(d&&Array.isArray(d.dates)&&d.dates.length){HS=d;break}}catch(e){}}hsLoading=false;renderHist();renderH()}
+const goldAt=i=>{if(!HS)return null;const g=HS.gold?.[i];if(g)return g;const x=HS.goldIdx,P=PR.prices;if(!x||!x[i]||!P.gram)return null;let l=null;for(let k=x.length-1;k>=0&&!l;k--)l=x[k];return l?P.gram*x[i]/l:null};
 const hIdx=day=>{if(!HS)return -1;let i=-1;for(let k=0;k<HS.dates.length;k++){if(HS.dates[k]<=day)i=k;else break}return i};
-function unitAt(h,i){const P=PR.prices,g=HS.gold?.[i];switch(h.type){case'tl':case're':case'other':return 1;case'gold':return g&&P[h.sel]&&P.gram?g*P[h.sel]/P.gram:null;case'fx':return HS[h.sel]?.[i]??null;case'stock':return HS.stocks?.[h.sym]?.[i]??null;case'fund':return HS.funds?.[h.sym]?.[i]??null}return null}
+function unitAt(h,i){const P=PR.prices,g=goldAt(i);switch(h.type){case'tl':case're':case'other':return 1;case'gold':return g&&P[h.sel]&&P.gram?g*P[h.sel]/P.gram:null;case'fx':return HS[h.sel]?.[i]??null;case'stock':return HS.stocks?.[h.sym]?.[i]??null;case'fund':return HS.funds?.[h.sym]?.[i]??null}return null}
 function costOf(h){const a=num(h.amt);if(h.cost>0)return h.cost;if(!h.buy)return null;if(['tl','re','other'].includes(h.type))return a;const i=hIdx(h.buy);if(i<0)return null;const u=unitAt(h,i);return u?u*a:null}
-function plTxt(h,v){if(!h.buy||!fin(v))return'';const c=costOf(h);if(!(c>0))return`<div class="note">${esc(dTR(h.buy))} alış · geçmiş fiyat bulunamadı</div>`;const i=hIdx(h.buy),gb=i>=0?HS?.gold?.[i]:null,gn=PR.prices.gram;const tp=(v/c-1)*100,gp=gb&&gn?((v/gn)/(c/gb)-1)*100:NaN,f=x=>`<span class="${x>=0?'up':'dn'}">${x>=0?'+':'−'}%${esc(fmt(Math.abs(x),1))}</span>`;return`<div class="note">${esc(dTR(h.buy))} alıştan beri: TL ${f(tp)}${fin(gp)?' · altın '+f(gp):''}</div>`}
+function plTxt(h,v){if(!h.buy||!fin(v))return'';const c=costOf(h);if(!(c>0))return`<div class="note">${esc(dTR(h.buy))} alış · geçmiş fiyat bulunamadı</div>`;const i=hIdx(h.buy),gb=i>=0?goldAt(i):null,gn=PR.prices.gram;const tp=(v/c-1)*100,gp=gb&&gn?((v/gn)/(c/gb)-1)*100:NaN,f=x=>`<span class="${x>=0?'up':'dn'}">${x>=0?'+':'−'}%${esc(fmt(Math.abs(x),1))}</span>`;return`<div class="note">${esc(dTR(h.buy))} alıştan beri: TL ${f(tp)}${fin(gp)?' · altın '+f(gp):''}</div>`}
 function renderHist(){
   const u=U();
   // alıştan beri toplam
   const bought=H.filter(h=>h.buy&&fin(val(h))&&costOf(h)>0);
-  if(bought.length){let v=0,c=0,cg=0,okg=true;const gn=PR.prices.gram;for(const h of bought){const vv=val(h),cc=costOf(h),i=hIdx(h.buy),gb=i>=0?HS?.gold?.[i]:null;v+=vv;c+=cc;if(gb)cg+=cc/gb;else okg=false}
+  if(bought.length){let v=0,c=0,cg=0,okg=true;const gn=PR.prices.gram;for(const h of bought){const vv=val(h),cc=costOf(h),i=hIdx(h.buy),gb=i>=0?goldAt(i):null;v+=vv;c+=cc;if(gb)cg+=cc/gb;else okg=false}
     const tp=(v/c-1)*100,gp=okg&&gn&&cg?((v/gn)/cg-1)*100:NaN,cl=x=>x>=0?'up':'dn',sg=x=>(x>=0?'+':'−')+'%'+fmt(Math.abs(x),1);
     $('pl').hidden=false;$('pl').innerHTML=`<div><span>Alıştan beri kâr/zarar (TL)</span><b class="${cl(tp)}">${esc((v-c>=0?'+':'−')+fmt(Math.abs(v-c))+' TL')}</b><span>${esc(sg(tp))} · ${bought.length} varlık</span></div>`+(fin(gp)?`<div><span>Altın cinsinden</span><b class="${cl(gp)}">${esc(sg(gp))}</b><span>${esc(fmt(cg,1)+' gr → '+fmt(v/gn,1)+' gr')}</span></div>`:'')}
   else $('pl').hidden=true;
@@ -507,13 +508,13 @@ function renderHist(){
   if(!H.length){$('histC').hidden=true;$('histE').hidden=false;$('histE').textContent='Varlık ekleyince, bugünkü varlıklarının geçmişte ne kadar ettiğini burada görürsün.';$('histTxt').textContent='';$('histN').textContent='';renderMonthly();return}
   const n=HS.dates.length,from=Math.max(0,n-1-rngW),pts=[],flat=new Set();
   for(let i=from;i<n;i++){let tl=0;for(const h of H){const a=num(h.amt);if(!fin(a))continue;let un=unitAt(h,i);if(un==null){for(let k=i;k<n&&un==null;k++)un=unitAt(h,k);if(un==null){const cv=val(h);un=fin(cv)&&a?cv/a:0}flat.add(h.name)}tl+=a*un}
-    const g=HS.gold?.[i],us=HS.USD?.[i],y=u==='gr'?(g?tl/g:null):u==='USD'?(us?tl/us:null):tl;pts.push([new Date(HS.dates[i]+'T12:00').getTime(),y,tl,g])}
+    const g=goldAt(i),us=HS.USD?.[i],y=u==='gr'?(g?tl/g:null):u==='USD'?(us?tl/us:null):tl;pts.push([new Date(HS.dates[i]+'T12:00').getTime(),y,tl,g])}
   const ok=pts.filter(p=>fin(p[1]));$('histC').hidden=ok.length<2;$('histE').hidden=ok.length>=2;if(ok.length<2){$('histE').textContent='Bu aralık için yeterli geçmiş fiyat yok.';return}
   const c={gr:'var(--au)',TL:'var(--red)',USD:'var(--blue)'}[u];
   lineChart($('histC'),{series:[{pts:ok.map(p=>[p[0],p[1]]),c,tc:u==='gr'?'var(--aut)':c,w:4,label:u==='gr'?'Altın (gr)':u==='USD'?'Dolar':'TL'}],xf:t=>{const d=new Date(t);return d.getDate()+' '+AY[d.getMonth()]+(rngW>52?' '+String(d.getFullYear()).slice(2):'')},yf:v=>u==='gr'&&Math.abs(v)<1e4?fmt(v,Math.abs(v)<100?1:0):fmtS(v,true)});
   const a=ok[0],b=ok[ok.length-1],pc=(x,y)=>fin(x)&&fin(y)&&x>0?(y/x-1)*100:NaN,ch=v=>fin(v)?`%${fmt(Math.abs(v),1)} ${v>=0?'arttı':'azaldı'}`:'—';
   $('histTxt').textContent=`Bugünkü varlıklarını ${dTR(new Date(a[0]).toISOString().slice(0,10))} tarihinden beri tutuyor olsaydın: TL değeri ${ch(pc(a[2],b[2]))}, altın karşılığı ${ch(pc(a[2]/a[3],b[2]/b[3]))}.`;
-  $('histN').textContent=(flat.size?`Geçmiş fiyatı olmayanlar (${[...flat].slice(0,4).join(', ')}${flat.size>4?'…':''}) sabit kabul edildi. `:'')+'TL birikimler faizsiz, bugünkü tutarlarıyla hesaplandı. Haftalık kapanış fiyatları.';
+  $('histN').textContent=(flat.size?`Geçmiş fiyatı olmayanlar (${[...flat].slice(0,4).join(', ')}${flat.size>4?'…':''}) sabit kabul edildi. `:'')+'TL birikimler faizsiz, bugünkü tutarlarıyla hesaplandı. Haftalık kapanış fiyatları; altının geçmişi TEFAS altın fonlarının ortalama seyrinden yaklaşık hesaplanır.';
   renderMonthly();
 }
 $('rng').addEventListener('click',e=>{const b=e.target.closest('[data-r]');if(!b)return;rngW=+b.dataset.r;renderHist()});
