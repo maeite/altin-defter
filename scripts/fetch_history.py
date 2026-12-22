@@ -63,6 +63,14 @@ def isy(sym, start, end):
     return out
 
 def tefas_range(tip, start, end):
+    for attempt in range(3):
+        rows = tefas_once(tip, start, end)
+        if rows: return rows
+        time.sleep(4 + attempt * 4)
+    log.append(f"fon {tip} {start}..{end}: boş")
+    return []
+
+def tefas_once(tip, start, end):
     for host in ("https://www.tefas.gov.tr", "https://fonturkey.com.tr"):
         try:
             body = json.dumps({"dil": "TR", "fonTipi": tip, "sfonTurKod": None, "fonKod": None, "fonGrup": None,
@@ -149,6 +157,11 @@ if MODE == "full" or not H or not H.get("dates"):
             time.sleep(0.4)
         m_start = m_end + datetime.timedelta(days=1)
     for code, ser in fs.items(): H["funds"][code] = align(ser, dates)
+    # son nokta: en güncel fiyatlar (hisselerin geçmişi buradan ileriye doğru birikir)
+    n = len(dates)
+    for grp in ("stocks", "funds"):
+        for sym, v in prices.get(grp, {}).items():
+            arr = H[grp].setdefault(sym, [None] * n); arr[-1] = sig(v)
     up = lambda x: x.replace("i", "İ").upper()
     H["goldFunds"] = sorted(c for c, nm in names.items() if "ALTIN" in up(nm) and "FON" in up(nm)
                             and not re.search(r"GÜMÜŞ|KARMA|DEĞİŞKEN|HİSSE|SERBEST|ÇOKLU|EUROBOND|BORÇLANMA|KIYMETLİ MADENLER", up(nm)))
