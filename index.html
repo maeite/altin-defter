@@ -107,9 +107,17 @@ header.top{position:sticky;top:0;z-index:30;background:var(--bg);border-bottom:1
 
 <div class="wrap sec">
   <style>.chart{width:100%;height:260px;display:block}</style>
-  <div class="shead"><div><h2>Servetin zaman içinde</h2><p class="mut" id="histTxt" style="margin-top:8px"></p></div></div>
+  <style>.rng{display:flex;gap:4px;flex-wrap:wrap}.rng button{min-height:40px;min-width:48px;padding:0 12px;border-radius:999px;border:1.5px solid var(--line);background:var(--bg);font-weight:600;cursor:pointer}.rng button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+  .pl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px;margin:0 0 18px}.pl div{background:var(--soft);border-radius:14px;padding:12px}.pl span{display:block;font-size:13px;color:var(--mut)}.pl b{display:block;font-size:22px;font-variant-numeric:tabular-nums}.up{color:var(--green)}.dn{color:var(--red)}
+  .mrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:10px 0;border-bottom:1.5px solid var(--line)}.mrow b{font-variant-numeric:tabular-nums;text-align:end}.mrow small{grid-column:1/-1;font-size:13px;color:var(--mut)}</style>
+  <div class="shead"><div><h2>Servetin zaman içinde</h2><p class="mut" id="histTxt" style="margin-top:8px"></p></div><div class="rng" id="rng"><button type="button" data-r="4">1A</button><button type="button" data-r="13">3A</button><button type="button" data-r="26">6A</button><button type="button" data-r="52" aria-pressed="true">1Y</button><button type="button" data-r="9999">Tümü</button></div></div>
+  <div class="pl" id="pl" hidden></div>
   <svg class="chart" id="histC" role="img" aria-label="Servet geçmişi grafiği" hidden></svg>
-  <div class="empty" id="histE">Her fiyat güncellemesinde ve varlık değişikliğinde o günün değeri kaydedilir. Birkaç gün sonra burada servetinin TL ve altın cinsinden nasıl değiştiğini görürsün.</div>
+  <div class="empty" id="histE">Geçmiş fiyatlar yükleniyor…</div>
+  <p class="note" id="histN" style="margin-top:8px"></p>
+  <h3 style="margin-top:28px">Aylık kayıtlar</h3>
+  <p class="note" style="margin-top:4px">Her ay, o ayki son fiyat güncellemesindeki varlıkların kaydedilir.</p>
+  <div id="mlist"></div>
 </div>
 
 <div class="wrap sec" id="hold" style="padding-top:0">
@@ -135,6 +143,8 @@ header.top{position:sticky;top:0;z-index:30;background:var(--bg);border-bottom:1
       <label><span id="hf_amtT">Tutar (TL)</span><input id="hf_amt" inputmode="decimal" autocomplete="off"></label>
       <label id="hf_rateL">Yıllık faiz / getiri (%)<input id="hf_rate" inputmode="decimal" placeholder="0"></label>
       <label id="hf_rentL">Aylık kira geliri (TL)<input id="hf_rent" inputmode="decimal" placeholder="0"></label>
+      <label>Alış tarihi (isteğe bağlı)<input id="hf_buy" type="date"></label>
+      <label>Toplam alış maliyeti, TL (isteğe bağlı)<input id="hf_cost" inputmode="decimal" placeholder="Boş bırakırsan o günün fiyatıyla hesaplanır"></label>
     </div>
     <div class="fa"><button class="btn" type="submit" id="hf_save">Ekle</button><button class="btn gh" type="button" id="hf_cancel">Vazgeç</button><span id="hf_msg" class="note"></span></div>
   </form>
@@ -419,7 +429,7 @@ const toTL=(a,u)=>{if(!a)return 0;const P=PR.prices;if(u==='USD')return a*(P.USD
 const defName=h=>({tl:'TL birikim',fx:FX[h.sel]||'Döviz',gold:GOLD[h.sel]||'Altın',stock:h.sym,fund:h.sym+' fonu',crypto:h.sym,re:'Gayrimenkul',other:'Diğer'})[h.type]||'Varlık';
 function detail(h){const a=num(h.amt);switch(h.type){case'tl':return fmt(a)+' TL'+(num(h.rate)?' · yıllık %'+fmt(num(h.rate),1)+' getiri':' · getirisiz');case'fx':return fmt(a,2)+' '+h.sel;case'gold':return fmt(a,a%1?2:0)+' × '+(GOLD[h.sel]||h.sel);case'stock':return fmt(a,a%1?2:0)+' adet '+h.sym;case'fund':return fmt(a,a%1?2:0)+' pay '+h.sym;case'crypto':return fmt(a,6).replace(/,?0+$/,'')+' '+h.sym;case're':return dTR(h.at||h.upd||today())+' tarihli değer'+(num(h.rent)?' · kira '+fmt(num(h.rent))+' TL/ay':'');default:return'Elle girilen değer'}}
 
-function snap(){const t=totals(),P=PR.prices;if(!H.length||!P.gram||!(t.tl>0))return;const e={d:today(),tl:Math.round(t.tl),gr:Math.round(t.tl/P.gram*1000)/1000,usd:P.USD?Math.round(t.tl/P.USD):null};PR.snaps=[...PR.snaps.filter(x=>x.d!==e.d),e].sort((a,b)=>a.d<b.d?-1:1).slice(-1500)}
+function snap(){const t=totals(),P=PR.prices;if(!H.length||!P.gram||!(t.tl>0))return;const e={d:today(),tl:Math.round(t.tl),gr:Math.round(t.tl/P.gram*1000)/1000,usd:P.USD?Math.round(t.tl/P.USD):null};PR.snaps=[...PR.snaps.filter(x=>x.d!==e.d),e].sort((a,b)=>a.d<b.d?-1:1).slice(-1500);PR.monthly=PR.monthly&&typeof PR.monthly==='object'?PR.monthly:{};PR.monthly[e.d.slice(0,7)]={...e,items:H.map(h=>[h.name,h.type,Math.round(val(h)||0)])}}
 
 /* ---------- chart ---------- */
 const draws=new Map();
@@ -476,16 +486,43 @@ function renderH(){
   if(!H.length){$('hlist').innerHTML='<div class="empty">Henüz varlık eklemedin. TL birikimini, altınını, dövizini, hisselerini ya da fonlarını ekleyerek başla.</div>';return}
   const rows=H.map(h=>({h,v:val(h)})).sort((a,b)=>(fin(b.v)?b.v:-1)-(fin(a.v)?a.v:-1));
   $('hlist').innerHTML=rows.map(({h,v})=>{const T=TYPES[h.type]||TYPES.other,sh=fin(v)&&t.tl>0?' · %'+fmt(v/t.tl*100,1):'';
-    return `<div class="hrow"><div class="hn"><i style="border-color:${T.c}"></i><div><b>${esc(h.name)}</b><div class="note">${esc(T.n+' · '+detail(h)+sh)}</div><button class="lnk" type="button" data-ed="${esc(h.id)}">Düzenle</button> <button class="lnk" type="button" data-del="${esc(h.id)}">Sil</button></div></div><div class="hv">${fin(v)?esc(fU(v)):'<span class="mut">fiyat yok</span>'}<small>${fin(v)&&U()!=='TL'?esc(fmt(v))+' TL':''}</small></div></div>`}).join('');
+    return `<div class="hrow"><div class="hn"><i style="border-color:${T.c}"></i><div><b>${esc(h.name)}</b><div class="note">${esc(T.n+' · '+detail(h)+sh)}</div>${plTxt(h,v)}<button class="lnk" type="button" data-ed="${esc(h.id)}">Düzenle</button> <button class="lnk" type="button" data-del="${esc(h.id)}">Sil</button></div></div><div class="hv">${fin(v)?esc(fU(v)):'<span class="mut">fiyat yok</span>'}<small>${fin(v)&&U()!=='TL'?esc(fmt(v))+' TL':''}</small></div></div>`}).join('');
 }
+let HS=null,hsLoading=false,rngW=52;
+async function loadHist(){if(HS||hsLoading)return;hsLoading=true;for(const u of['https://raw.githubusercontent.com/maeite/altin-defter/main/data/history.json','data/history.json']){try{const d=await getJ(u+'?t='+Math.floor(Date.now()/36e5),30000);if(d&&Array.isArray(d.dates)&&d.dates.length){HS=d;break}}catch(e){}}hsLoading=false;renderHist();renderH()}
+const hIdx=day=>{if(!HS)return -1;let i=-1;for(let k=0;k<HS.dates.length;k++){if(HS.dates[k]<=day)i=k;else break}return i};
+function unitAt(h,i){const P=PR.prices,g=HS.gold?.[i];switch(h.type){case'tl':case're':case'other':return 1;case'gold':return g&&P[h.sel]&&P.gram?g*P[h.sel]/P.gram:null;case'fx':return HS[h.sel]?.[i]??null;case'stock':return HS.stocks?.[h.sym]?.[i]??null;case'fund':return HS.funds?.[h.sym]?.[i]??null}return null}
+function costOf(h){const a=num(h.amt);if(h.cost>0)return h.cost;if(!h.buy)return null;if(['tl','re','other'].includes(h.type))return a;const i=hIdx(h.buy);if(i<0)return null;const u=unitAt(h,i);return u?u*a:null}
+function plTxt(h,v){if(!h.buy||!fin(v))return'';const c=costOf(h);if(!(c>0))return`<div class="note">${esc(dTR(h.buy))} alış · geçmiş fiyat bulunamadı</div>`;const i=hIdx(h.buy),gb=i>=0?HS?.gold?.[i]:null,gn=PR.prices.gram;const tp=(v/c-1)*100,gp=gb&&gn?((v/gn)/(c/gb)-1)*100:NaN,f=x=>`<span class="${x>=0?'up':'dn'}">${x>=0?'+':'−'}%${esc(fmt(Math.abs(x),1))}</span>`;return`<div class="note">${esc(dTR(h.buy))} alıştan beri: TL ${f(tp)}${fin(gp)?' · altın '+f(gp):''}</div>`}
 function renderHist(){
-  const u=U(),key={gr:'gr',TL:'tl',USD:'usd'}[u],has=(PR.snaps||[]).filter(x=>fin(x[key]));
-  const show=has.length>=2;$('histC').hidden=!show;$('histE').hidden=show;
-  if(!show){$('histTxt').textContent='';return}
+  const u=U();
+  // alıştan beri toplam
+  const bought=H.filter(h=>h.buy&&fin(val(h))&&costOf(h)>0);
+  if(bought.length){let v=0,c=0,cg=0,okg=true;const gn=PR.prices.gram;for(const h of bought){const vv=val(h),cc=costOf(h),i=hIdx(h.buy),gb=i>=0?HS?.gold?.[i]:null;v+=vv;c+=cc;if(gb)cg+=cc/gb;else okg=false}
+    const tp=(v/c-1)*100,gp=okg&&gn&&cg?((v/gn)/cg-1)*100:NaN,cl=x=>x>=0?'up':'dn',sg=x=>(x>=0?'+':'−')+'%'+fmt(Math.abs(x),1);
+    $('pl').hidden=false;$('pl').innerHTML=`<div><span>Alıştan beri kâr/zarar (TL)</span><b class="${cl(tp)}">${esc((v-c>=0?'+':'−')+fmt(Math.abs(v-c))+' TL')}</b><span>${esc(sg(tp))} · ${bought.length} varlık</span></div>`+(fin(gp)?`<div><span>Altın cinsinden</span><b class="${cl(gp)}">${esc(sg(gp))}</b><span>${esc(fmt(cg,1)+' gr → '+fmt(v/gn,1)+' gr')}</span></div>`:'')}
+  else $('pl').hidden=true;
+  for(const b of $('rng').children)b.setAttribute('aria-pressed',String(+b.dataset.r===rngW));
+  if(!HS){$('histC').hidden=true;$('histE').hidden=false;$('histE').textContent=hsLoading?'Geçmiş fiyatlar yükleniyor…':'Geçmiş fiyatlara şu an ulaşılamıyor.';loadHist();renderMonthly();return}
+  if(!H.length){$('histC').hidden=true;$('histE').hidden=false;$('histE').textContent='Varlık ekleyince, bugünkü varlıklarının geçmişte ne kadar ettiğini burada görürsün.';$('histTxt').textContent='';$('histN').textContent='';renderMonthly();return}
+  const n=HS.dates.length,from=Math.max(0,n-1-rngW),pts=[],flat=new Set();
+  for(let i=from;i<n;i++){let tl=0;for(const h of H){const a=num(h.amt);if(!fin(a))continue;let un=unitAt(h,i);if(un==null){for(let k=i;k<n&&un==null;k++)un=unitAt(h,k);if(un==null){const cv=val(h);un=fin(cv)&&a?cv/a:0}flat.add(h.name)}tl+=a*un}
+    const g=HS.gold?.[i],us=HS.USD?.[i],y=u==='gr'?(g?tl/g:null):u==='USD'?(us?tl/us:null):tl;pts.push([new Date(HS.dates[i]+'T12:00').getTime(),y,tl,g])}
+  const ok=pts.filter(p=>fin(p[1]));$('histC').hidden=ok.length<2;$('histE').hidden=ok.length>=2;if(ok.length<2){$('histE').textContent='Bu aralık için yeterli geçmiş fiyat yok.';return}
   const c={gr:'var(--au)',TL:'var(--red)',USD:'var(--blue)'}[u];
-  lineChart($('histC'),{series:[{pts:has.map(x=>[new Date(x.d+'T12:00').getTime(),x[key]]),c,tc:u==='gr'?'var(--aut)':c,w:4,label:u==='gr'?'Altın (gr)':u==='USD'?'Dolar':'TL'}],xf:t=>{const d=new Date(t);return d.getDate()+' '+AY[d.getMonth()]},yf:v=>u==='gr'&&Math.abs(v)<1e4?fmt(v,Math.abs(v)<100?1:0):fmtS(v,true)});
-  const s=PR.snaps,a=s[0],b=s[s.length-1],pc=(x,y)=>fin(x)&&fin(y)&&x>0?(y/x-1)*100:NaN,ch=v=>fin(v)?`%${fmt(Math.abs(v),1)} ${v>=0?'artış':'düşüş'}`:'—';
-  $('histTxt').textContent=`${dTR(a.d)} tarihinden bu yana TL olarak ${ch(pc(a.tl,b.tl))}, altın cinsinden ${ch(pc(a.gr,b.gr))}. Aradaki fark enflasyonun ve kurun etkisi (yeni eklediğin birikimler dahil).`;
+  lineChart($('histC'),{series:[{pts:ok.map(p=>[p[0],p[1]]),c,tc:u==='gr'?'var(--aut)':c,w:4,label:u==='gr'?'Altın (gr)':u==='USD'?'Dolar':'TL'}],xf:t=>{const d=new Date(t);return d.getDate()+' '+AY[d.getMonth()]+(rngW>52?' '+String(d.getFullYear()).slice(2):'')},yf:v=>u==='gr'&&Math.abs(v)<1e4?fmt(v,Math.abs(v)<100?1:0):fmtS(v,true)});
+  const a=ok[0],b=ok[ok.length-1],pc=(x,y)=>fin(x)&&fin(y)&&x>0?(y/x-1)*100:NaN,ch=v=>fin(v)?`%${fmt(Math.abs(v),1)} ${v>=0?'arttı':'azaldı'}`:'—';
+  $('histTxt').textContent=`Bugünkü varlıklarını ${dTR(new Date(a[0]).toISOString().slice(0,10))} tarihinden beri tutuyor olsaydın: TL değeri ${ch(pc(a[2],b[2]))}, altın karşılığı ${ch(pc(a[2]/a[3],b[2]/b[3]))}.`;
+  $('histN').textContent=(flat.size?`Geçmiş fiyatı olmayanlar (${[...flat].slice(0,4).join(', ')}${flat.size>4?'…':''}) sabit kabul edildi. `:'')+'TL birikimler faizsiz, bugünkü tutarlarıyla hesaplandı. Haftalık kapanış fiyatları.';
+  renderMonthly();
+}
+$('rng').addEventListener('click',e=>{const b=e.target.closest('[data-r]');if(!b)return;rngW=+b.dataset.r;renderHist()});
+function renderMonthly(){
+  const M=PR.monthly&&typeof PR.monthly==='object'?PR.monthly:{},ks=Object.keys(M).sort().reverse(),u=U();
+  if(!ks.length){$('mlist').innerHTML='<div class="empty" style="margin-top:10px">İlk aylık kayıt fiyatlar güncellenince oluşacak.</div>';return}
+  const AYU=['Ocak','Şubat','Mart','Nisan','Mayıs','Haziran','Temmuz','Ağustos','Eylül','Ekim','Kasım','Aralık'];
+  $('mlist').innerHTML=ks.map((k,i)=>{const m=M[k],pv=M[ks[i+1]],y=u==='gr'?m.gr:u==='USD'?m.usd:m.tl,yv=u==='gr'?fmt(y,y<100?2:1)+' gr':u==='USD'?fmtS(y,true)+' $':fmtS(y,true)+' TL',pc=(a,b)=>fin(a)&&fin(b)&&a>0?(b/a-1)*100:NaN,f=x=>fin(x)?`<span class="${x>=0?'up':'dn'}">${x>=0?'+':'−'}%${esc(fmt(Math.abs(x),1))}</span>`:'—';
+    return `<div class="mrow"><span><b style="text-align:start">${esc(AYU[+k.slice(5)-1]+' '+k.slice(0,4))}</b></span><b>${esc(fin(y)?yv:'—')}</b><small>${pv?`Önceki aya göre TL ${f(pc(pv.tl,m.tl))} · altın ${f(pc(pv.gr,m.gr))} · `:''}${esc((m.items||[]).length+' varlık · son kayıt '+dTR(m.d))}</small></div>`}).join('');
 }
 
 /* holdings form */
@@ -500,7 +537,7 @@ function hfShape(){
   $('hf_amtT').textContent={tl:'Tutar (TL)',fx:'Miktar',gold:'Adet ya da gram',stock:'Adet (lot)',fund:'Pay adedi',crypto:'Miktar',re:'Tahmini bugünkü değer (TL)',other:'Değer (TL)'}[t];
   show('hf_rateL',t==='tl');show('hf_rentL',t==='re');
 }
-function openForm(h){editId=h?.id||null;$('hf').hidden=false;$('hf_type').value=h?.type||'tl';hfShape();$('hf_name').value=h?.name||'';$('hf_amt').value=h?fmtIn(h.amt):'';$('hf_sym').value=h?.sym||'';if(h?.sel)$('hf_sel').value=h.sel;$('hf_rate').value=h?fmtIn(h.rate):'';$('hf_rent').value=h?fmtIn(h.rent):'';$('hf_msg').textContent='';$('hf_save').textContent=h?'Güncelle':'Ekle';$('hf').scrollIntoView({block:'nearest'});$('hf_type').focus()}
+function openForm(h){editId=h?.id||null;$('hf').hidden=false;$('hf_type').value=h?.type||'tl';hfShape();$('hf_name').value=h?.name||'';$('hf_amt').value=h?fmtIn(h.amt):'';$('hf_sym').value=h?.sym||'';if(h?.sel)$('hf_sel').value=h.sel;$('hf_rate').value=h?fmtIn(h.rate):'';$('hf_rent').value=h?fmtIn(h.rent):'';$('hf_buy').value=h?.buy||'';$('hf_cost').value=h?fmtIn(h.cost):'';$('hf_msg').textContent='';$('hf_save').textContent=h?'Güncelle':'Ekle';$('hf').scrollIntoView({block:'nearest'});$('hf_type').focus()}
 const closeForm=()=>{$('hf').hidden=true;editId=null};
 $('addB').addEventListener('click',()=>openForm());
 $('hf_cancel').addEventListener('click',closeForm);
@@ -514,6 +551,7 @@ $('hf').addEventListener('submit',async e=>{
   if(['stock','fund','crypto'].includes(t)){h.sym=$('hf_sym').value.trim().toLocaleUpperCase('en-US').replace(/[^A-Z0-9.]/g,'').slice(0,15);if(!h.sym)return msg('Kodu gir.')}
   if(t==='tl')h.rate=num($('hf_rate').value)||0;
   if(t==='re'){h.rent=num($('hf_rent').value)||0;h.at=old&&old.type==='re'&&num(old.amt)===h.amt?(old.at||today()):today()}
+  const bd=$('hf_buy').value;if(/^\d{4}-\d{2}-\d{2}$/.test(bd)&&bd<=today())h.buy=bd;const hc=num($('hf_cost').value);if(hc>0)h.cost=hc;
   if(!h.name)h.name=defName(h);
   h.upd=today();
   try{await putDoc('holdings',h)}catch(err){return msg('Kaydedilemedi: '+errMsg(err))}

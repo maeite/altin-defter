@@ -3,7 +3,7 @@
 full   : son ~1 yılı baştan çeker (hisse: İş Yatırım, fon: TEFAS, döviz: TCMB, altın: BIST ALTIN sertifikası)
 update : sadece son haftanın noktasını data/prices.json ve canlı kaynaklarla günceller
 """
-import json, sys, time, datetime, urllib.request, urllib.parse, re, xml.etree.ElementTree as ET
+import json, sys, time, datetime, concurrent.futures as cf, urllib.request, urllib.parse, re, xml.etree.ElementTree as ET
 
 MODE = sys.argv[1] if len(sys.argv) > 1 else "update"
 UA = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"}
@@ -39,7 +39,7 @@ def tcmb_fx(d):
     for back in range(6):
         x = d - datetime.timedelta(days=back)
         try:
-            s = req(f"https://www.tcmb.gov.tr/kurlar/{x:%Y%m}/{x:%d%m%Y}.xml", timeout=30)
+            s = req(f"https://www.tcmb.gov.tr/kurlar/{x:%Y%m}/{x:%d%m%Y}.xml", timeout=15)
             root = ET.fromstring(s.encode())
             r = {}
             for c in root.findall("Currency"):
@@ -51,9 +51,10 @@ def tcmb_fx(d):
     return None, {}
 
 def isy(sym, start, end):
+    time.sleep(0.1)
     u = ("https://www.isyatirim.com.tr/_layouts/15/Isyatirim.Website/Common/Data.aspx/HisseTekil?"
          f"hisse={urllib.parse.quote(sym)}&startdate={start:%d-%m-%Y}&enddate={end:%d-%m-%Y}.json")
-    d = json.loads(req(u, timeout=40))
+    d = json.loads(req(u, timeout=20))
     out = {}
     for r in d.get("value", []):
         t, c = r.get("HGDG_TARIH"), r.get("HGDG_KAPANIS")
@@ -104,23 +105,35 @@ if MODE == "full" or not H or not H.get("dates"):
     H = {"dates": [d.isoformat() for d in dates], "gold": [], "USD": [], "EUR": [], "GBP": [], "stocks": {}, "funds": {}}
     # döviz
     fx = {"USD": {}, "EUR": {}, "GBP": {}}
-    for d in dates:
-        x, r = tcmb_fx(d)
-        for k, v in r.items(): fx[k][x] = v
+    t0 = time.time()
+    with cf.ThreadPoolExecutor(8) as ex:
+        for x, r in ex.map(tcmb_fx, dates):
+            for k, v in r.items(): fx[k][x] = v
+    print("döviz bitti", round(time.time() - t0), "sn", flush=True)
     for k in fx: H[k] = align(fx[k], dates)
     log.append(f"döviz: {sum(v is not None for v in H['USD'])}/{len(dates)} hafta")
     # hisseler
     syms = sorted(prices.get("stocks", {}))
+    syms = ["ALTIN", "THYAO"] + [x for x in syms if x not in ("ALTIN", "THYAO")]
     ok = 0
-    for i, s in enumerate(syms):
+    def one(sym):
         try:
-            ser = isy(s, start, TODAY)
-            if ser:
-                H["stocks"][s] = align(ser, dates); ok += 1
+            return sym, isy(sym, start, TODAY), None
         except Exception as e:
-            if i < 3: log.append(f"hisse {s}: " + repr(e)[:120])
-        time.sleep(0.15)
+            return sym, None, repr(e)[:120]
+    t0 = time.time()
+    probe = [one(x) for x in syms[:2]]
+    print("hisse deneme:", [(a, len(b or {}), c) for a, b, c in probe], round(time.time() - t0), "sn", flush=True)
+    if any(b for _, b, _ in probe):
+        with cf.ThreadPoolExecutor(6) as ex:
+            res = probe + list(ex.map(one, syms[2:]))
+        for sym, ser, err in res:
+            if ser:
+                H["stocks"][sym] = align(ser, dates); ok += 1
+    else:
+        log.append("hisse kaynağı yanıt vermedi: " + str(probe[0][2]))
     log.append(f"hisse: {ok}/{len(syms)}")
+    print("hisse bitti", round(time.time() - t0), "sn", flush=True)
     # altın: BIST ALTIN sertifikasının seyri, bugünkü gram fiyatına oranlanarak
     g = gram_now(); alt = H["stocks"].get("ALTIN")
     if g and alt and alt[-1]:
@@ -140,6 +153,7 @@ if MODE == "full" or not H or not H.get("dates"):
             time.sleep(0.4)
         m_start = m_end + datetime.timedelta(days=1)
     for code, ser in fs.items(): H["funds"][code] = align(ser, dates)
+    print("fon bitti", len(fs), flush=True)
     log.append(f"fon: {len(fs)}")
 else:
     # son noktayı güncelle: son tarih bugün değilse ve yeni haftaya geçildiyse yeni nokta ekle
