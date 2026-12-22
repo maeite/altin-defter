@@ -518,7 +518,7 @@ $('hf').addEventListener('submit',async e=>{
   h.upd=today();
   try{await putDoc('holdings',h)}catch(err){return msg('Kaydedilemedi: '+errMsg(err))}
   snap();saveSoon();closeForm();renderAll();
-  if(!fin(val(h)))toast('Bu varlığın fiyatı yok. "Fiyatları güncelle" ile ya da fiyat listesinden elle girebilirsin.');
+  if(!fin(val(h)))updPrices(false);
 });
 $('hlist').addEventListener('click',async e=>{
   const b=e.target.closest('button');if(!b)return;
@@ -846,7 +846,7 @@ $('bkYes').addEventListener('click',()=>{if(!bkData)return;PR=merge(bkData.p);H=
 function init(){
   const L=lsLoad();if(L){PR=merge(L.p);H=Array.isArray(L.h)?L.h:[];ST=Array.isArray(L.s)?L.s:[]}
   route();fillForms();renderAll();
-  const at=Date.parse(PR.prices.at||'');if(!(at>Date.now()-3*3600e3))updPrices(true);
+  const at=Date.parse(PR.prices.at||'');if(!(at>Date.now()-3*3600e3)||H.some(h=>!fin(val(h))))updPrices(true);
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){const t=Date.parse(PR.prices.at||'');if(!(t>Date.now()-3*3600e3))updPrices(true)}});
   if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
