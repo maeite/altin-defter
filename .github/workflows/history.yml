@@ -1,0 +1,25 @@
+name: Fiyat geçmişini güncelle
+on:
+  schedule:
+    - cron: "55 18 * * *"   # her akşam son haftalık noktayı güncelle
+    - cron: "20 3 * * 0"    # her pazar geçmişi baştan doğrula
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "full ya da update"
+        default: "full"
+permissions:
+  contents: write
+concurrency: veri
+jobs:
+  history:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/fetch_history.py "${{ github.event.inputs.mode || (github.event.schedule == '20 3 * * 0' && 'full' || 'update') }}"
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/history.json
+          git diff --cached --quiet || (git commit -m "Fiyat geçmişini güncelle" && git pull --rebase && git push)
