@@ -504,12 +504,12 @@ function renderHist(){
     $('pl').hidden=false;$('pl').innerHTML=`<div><span>Alıştan beri kâr/zarar (TL)</span><b class="${cl(tp)}">${esc((v-c>=0?'+':'−')+fmt(Math.abs(v-c))+' TL')}</b><span>${esc(sg(tp))} · ${bought.length} varlık</span></div>`+(fin(gp)?`<div><span>Altın cinsinden</span><b class="${cl(gp)}">${esc(sg(gp))}</b><span>${esc(fmt(cg,1)+' gr → '+fmt(v/gn,1)+' gr')}</span></div>`:'')}
   else $('pl').hidden=true;
   for(const b of $('rng').children)b.setAttribute('aria-pressed',String(+b.dataset.r===rngW));
-  if(!HS){$('histC').hidden=true;$('histE').hidden=false;$('histE').textContent=hsLoading?'Geçmiş fiyatlar yükleniyor…':'Geçmiş fiyatlara şu an ulaşılamıyor.';loadHist();renderMonthly();return}
-  if(!H.length){$('histC').hidden=true;$('histE').hidden=false;$('histE').textContent='Varlık ekleyince, bugünkü varlıklarının geçmişte ne kadar ettiğini burada görürsün.';$('histTxt').textContent='';$('histN').textContent='';renderMonthly();return}
+  if(!HS){$('histC').toggleAttribute('hidden',true);$('histE').hidden=false;$('histE').textContent=hsLoading?'Geçmiş fiyatlar yükleniyor…':'Geçmiş fiyatlara şu an ulaşılamıyor.';loadHist();renderMonthly();return}
+  if(!H.length){$('histC').toggleAttribute('hidden',true);$('histE').hidden=false;$('histE').textContent='Varlık ekleyince, bugünkü varlıklarının geçmişte ne kadar ettiğini burada görürsün.';$('histTxt').textContent='';$('histN').textContent='';renderMonthly();return}
   const n=HS.dates.length,from=Math.max(0,n-1-rngW),pts=[],flat=new Set();
   for(let i=from;i<n;i++){let tl=0;for(const h of H){const a=num(h.amt);if(!fin(a))continue;let un=unitAt(h,i);if(un==null){for(let k=i;k<n&&un==null;k++)un=unitAt(h,k);if(un==null){const cv=val(h);un=fin(cv)&&a?cv/a:0}flat.add(h.name)}tl+=a*un}
     const g=goldAt(i),us=HS.USD?.[i],y=u==='gr'?(g?tl/g:null):u==='USD'?(us?tl/us:null):tl;pts.push([new Date(HS.dates[i]+'T12:00').getTime(),y,tl,g])}
-  const ok=pts.filter(p=>fin(p[1]));$('histC').hidden=ok.length<2;$('histE').hidden=ok.length>=2;if(ok.length<2){$('histE').textContent='Bu aralık için yeterli geçmiş fiyat yok.';return}
+  const ok=pts.filter(p=>fin(p[1]));$('histC').toggleAttribute('hidden',ok.length<2);$('histE').hidden=ok.length>=2;if(ok.length<2){$('histE').textContent='Bu aralık için yeterli geçmiş fiyat yok.';return}
   const c={gr:'var(--au)',TL:'var(--red)',USD:'var(--blue)'}[u];
   lineChart($('histC'),{series:[{pts:ok.map(p=>[p[0],p[1]]),c,tc:u==='gr'?'var(--aut)':c,w:4,label:u==='gr'?'Altın (gr)':u==='USD'?'Dolar':'TL'}],xf:t=>{const d=new Date(t);return d.getDate()+' '+AY[d.getMonth()]+(rngW>52?' '+String(d.getFullYear()).slice(2):'')},yf:v=>u==='gr'&&Math.abs(v)<1e4?fmt(v,Math.abs(v)<100?1:0):fmtS(v,true)});
   const a=ok[0],b=ok[ok.length-1],pc=(x,y)=>fin(x)&&fin(y)&&x>0?(y/x-1)*100:NaN,ch=v=>fin(v)?`%${fmt(Math.abs(v),1)} ${v>=0?'arttı':'azaldı'}`:'—';
@@ -522,7 +522,7 @@ function renderMonthly(){
   const M=PR.monthly&&typeof PR.monthly==='object'?PR.monthly:{},ks=Object.keys(M).sort().reverse(),u=U();
   if(!ks.length){$('mlist').innerHTML='<div class="empty" style="margin-top:10px">İlk aylık kayıt fiyatlar güncellenince oluşacak.</div>';return}
   const AYU=['Ocak','Şubat','Mart','Nisan','Mayıs','Haziran','Temmuz','Ağustos','Eylül','Ekim','Kasım','Aralık'];
-  $('mlist').innerHTML=ks.map((k,i)=>{const m=M[k],pv=M[ks[i+1]],y=u==='gr'?m.gr:u==='USD'?m.usd:m.tl,yv=u==='gr'?fmt(y,y<100?2:1)+' gr':u==='USD'?fmtS(y,true)+' $':fmtS(y,true)+' TL',pc=(a,b)=>fin(a)&&fin(b)&&a>0?(b/a-1)*100:NaN,f=x=>fin(x)?`<span class="${x>=0?'up':'dn'}">${x>=0?'+':'−'}%${esc(fmt(Math.abs(x),1))}</span>`:'—';
+  $('mlist').innerHTML=ks.map((k,i)=>{const m=M[k],pv=M[ks[i+1]],y=u==='gr'?m.gr:u==='USD'?m.usd:m.tl,yv=u==='gr'?fmt(y,y<10?3:y<100?2:1)+' gr':u==='USD'?fmtS(y,true)+' $':fmtS(y,true)+' TL',pc=(a,b)=>fin(a)&&fin(b)&&a>0?(b/a-1)*100:NaN,f=x=>fin(x)?`<span class="${x>=0?'up':'dn'}">${x>=0?'+':'−'}%${esc(fmt(Math.abs(x),1))}</span>`:'—';
     return `<div class="mrow"><span><b style="text-align:start">${esc(AYU[+k.slice(5)-1]+' '+k.slice(0,4))}</b></span><b>${esc(fin(y)?yv:'—')}</b><small>${pv?`Önceki aya göre TL ${f(pc(pv.tl,m.tl))} · altın ${f(pc(pv.gr,m.gr))} · `:''}${esc((m.items||[]).length+' varlık · son kayıt '+dTR(m.d))}</small></div>`}).join('');
 }
 
