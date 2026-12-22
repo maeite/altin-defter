@@ -148,7 +148,7 @@ header.top{position:sticky;top:0;z-index:30;background:var(--bg);border-bottom:1
 </style>
   <summary>Kullanılan fiyatlar</summary>
   <p class="note" id="pInfo" style="margin:4px 0 14px">Fiyatlar henüz güncellenmedi.</p>
-  <p class="note" style="margin-bottom:14px">Altın ve döviz fiyatları ücretsiz bir piyasa kaynağından, kripto fiyatları Binance'ten otomatik gelir. Hisse, fon fiyatlarını ve yıllık enflasyonu (TÜİK genelde her ayın 3'ünde açıklar) buraya elle gir. Yanlış görünen bir değeri de buradan düzeltebilirsin.</p>
+  <p class="note" style="margin-bottom:14px">Bütün fiyatlar otomatik gelir: altın ve döviz canlı, hisseler borsa saatlerinde saatlik, fonlar günde bir, enflasyon her ay açıklandıktan sonra. Yanlış görünen bir değeri buradan elle düzeltebilirsin; bir sonraki güncellemede yeniden otomatik değere döner.</p>
   <div class="fg" id="pgrid"></div>
   <ul class="src" id="psrc"></ul>
 </details>
@@ -467,7 +467,7 @@ function renderP(){
   MC=meltCalc();
   if(MC){$('mD').textContent=fmt(MC.d,0)+' TL';$('mM').textContent=fmt(MC.m,0)+' TL';$('mY').textContent=fmt(MC.y,0)+' TL';
     const netD=MC.net;$('meltTxt').textContent=`${fmt(MC.base)} TL'lik TL birikimin, yıllık %${fmt(MC.pi*100,1)} enflasyonla alım gücü kaybediyor.`+(Math.abs(netD-MC.d)>.01?` Faiz ve getirisiyle birlikte net olarak günde ${fmt(Math.abs(netD),0)} TL ${netD>0?'eriyor':'büyüyor'}.`:' Faiz ya da getiri girmediğin için tamamı eriyor.')}
-  else{$('mD').textContent=$('mM').textContent=$('mY').textContent='—';$('meltNow').textContent='0,00 TL';$('meltTxt').textContent=!H.some(h=>h.type==='tl')?'TL birikimin olmadığı için enflasyonla eriyen bir şey yok. TL birikim eklersen alım gücü kaybını burada canlı izlersin.':'Enflasyon oranı için fiyatları güncelle ya da aşağıdaki fiyat listesine yıllık TÜFE\'yi elle gir.'}
+  else{$('mD').textContent=$('mM').textContent=$('mY').textContent='—';$('meltNow').textContent='0,00 TL';$('meltTxt').textContent=!H.some(h=>h.type==='tl')?'TL birikimin olmadığı için enflasyonla eriyen bir şey yok. TL birikim eklersen alım gücü kaybını burada canlı izlersin.':'Enflasyon oranı için fiyatları güncelle.'}
   renderH();renderHist();
 }
 setInterval(()=>{if(!MC||$('v-portfoy').hidden)return;const d=new Date(),sec=d.getHours()*3600+d.getMinutes()*60+d.getSeconds()+d.getMilliseconds()/1000;$('meltNow').textContent=fmt(MC.d*sec/86400,MC.d/86400<.01?4:2)+' TL'},250);
@@ -562,10 +562,16 @@ async function updPrices(silent){
   }
   const cr=[...new Set(H.filter(h=>h.type==='crypto'&&h.sym).map(h=>h.sym))];
   if(cr.length){let k=0;await Promise.allSettled(cr.map(async s=>{if(/^(USDT|USDC|DAI|FDUSD)$/.test(s)){P.crypto[s]=1;k++;return}const j=await getJ('https://api.binance.com/api/v3/ticker/price?symbol='+encodeURIComponent(s+'USDT'));const v=n(j?.price);if(v!=null){P.crypto[s]=v;k++}}));c+=k;if(k)src.push({title:'Binance: kripto fiyatları',url:'https://www.binance.com/'})}
+  try{
+    let d=null;for(const u of['https://raw.githubusercontent.com/maeite/altin-defter/main/data/prices.json','data/prices.json']){try{d=await getJ(u+'?t='+Date.now());if(d&&d.at)break}catch(e){}}
+    if(d&&d.at){let k=0;for(const h of H){const g=h.type==='stock'?'stocks':h.type==='fund'?'funds':null;if(!g||!h.sym)continue;const v=n(d[g]?.[h.sym]);if(v!=null){P[g][h.sym]=v;k++}}
+      const tf=n(d.tufe);if(tf!=null){P.tufe=tf;P.tufeDonem=d.tufeDonem||P.tufeDonem;k++}
+      c+=k;src.push({title:'Hisse: TradingView · Fon: TEFAS · Enflasyon: TCMB (son çekim '+dtTR(d.at)+')',url:'https://github.com/maeite/altin-defter/blob/main/data/prices.json'})}
+  }catch(e){}
   if(c){
     P.src=src;P.est=est;P.at=new Date().toISOString();snap();saveP();renderAll();
     const man=H.some(h=>(h.type==='stock'&&!P.stocks[h.sym])||(h.type==='fund'&&!P.funds[h.sym]));
-    if(!silent||man)toast(c+' fiyat güncellendi.'+(man?' Hisse ve fon fiyatlarını Portföy\'deki fiyat listesine elle gir.':'')+(!P.tufe?' Yıllık enflasyonu (TÜFE) de oraya girebilirsin.':''));
+    if(!silent||man)toast(c+' fiyat güncellendi.'+(man?' Bazı hisse ya da fon kodları bulunamadı; kodu kontrol et ya da fiyatı listeden elle gir.':''));
   }else if(!silent)toast('Fiyatlar alınamadı. İnternet bağlantını kontrol et ya da fiyatları Portföy\'deki listeden elle gir.');
   busyP=false;setUpd(false);
 }

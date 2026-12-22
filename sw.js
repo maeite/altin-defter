@@ -1,5 +1,5 @@
 // Altın Defter: uygulamayı çevrimdışı da açılabilir yapan önbellek.
-const V = 'altin-defter-v1';
+const V = 'altin-defter-v2';
 const CORE = ['./', './index.html', './manifest.webmanifest', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -18,7 +18,7 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   const url = new URL(req.url);
   // Fiyat servisleri gibi başka sitelere giden istekler her zaman internetten gelir.
-  if (req.method !== 'GET' || url.origin !== location.origin) return;
+  if (req.method !== 'GET' || url.origin !== location.origin || url.pathname.includes('/data/')) return;
 
   // Sayfanın kendisi: önce internet (güncellemeler hemen gelsin), yoksa önbellek.
   if (req.mode === 'navigate' || url.pathname.endsWith('/') || url.pathname.endsWith('.html')) {

@@ -16,6 +16,6 @@ Kişisel portföy ve birikim takibi. Telefonda uygulama gibi çalışır.
 
 Bütün veriler yalnızca telefonundaki uygulamanın içinde saklanır, hiçbir sunucuya gönderilmez. Uygulamadaki **Yedek** bölümünden ara sıra yedek al.
 
-Fiyatlar: altın ve döviz [Truncgil Finans](https://finans.truncgil.com/) (yedek olarak Gold API ve ExchangeRate-API), kripto Binance. Hisse, fon ve enflasyon elle girilir.
+Fiyatlar: altın ve döviz [Truncgil Finans](https://finans.truncgil.com/) (yedek olarak Gold API ve ExchangeRate-API), kripto Binance. Hisse (TradingView), fon (TEFAS) ve yıllık TÜFE (TCMB) `.github/workflows/prices.yml` görevi tarafından düzenli olarak `data/prices.json` dosyasına yazılır.
 
 Yatırım tavsiyesi değildir.
