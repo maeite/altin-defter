@@ -25,25 +25,34 @@ try:
 except Exception as e:
     out["errors"].append("hisse: " + repr(e)[:200])
 
-# TEFAS fonları
+# TEFAS fonları (2026'daki yeni JSON API; iki alan adını sırayla dener)
 today = datetime.date.today()
 start = today - datetime.timedelta(days=10)
 for tip in ("YAT", "EMK", "BYF"):
-    try:
-        form = urllib.parse.urlencode({"fontip": tip, "sfontur": "", "fonkod": "", "fongrup": "", "bastarih": start.strftime("%d.%m.%Y"),
-                                       "bittarih": today.strftime("%d.%m.%Y"), "fonturkod": "", "fonunvantip": "", "strperiod": "1,1,1,1,1,1,1", "islemdurum": "1"}).encode()
-        d = json.loads(req("https://www.tefas.gov.tr/api/DB/BindHistoryInfo", form, {
-            "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8", "X-Requested-With": "XMLHttpRequest",
-            "Origin": "https://www.tefas.gov.tr", "Referer": "https://www.tefas.gov.tr/TarihselVeriler.aspx"}))
-        best = {}
-        for r in d.get("data", []):
-            code, price, t = r.get("FONKODU"), r.get("FIYAT"), int(r.get("TARIH") or 0)
-            if code and isinstance(price, (int, float)) and price > 0 and t >= best.get(code, (0, 0))[0]:
-                best[code] = (t, price)
-        for code, (_, price) in best.items():
-            out["funds"][code.upper()] = price
-    except Exception as e:
-        out["errors"].append(f"fon {tip}: " + repr(e)[:200])
+    last = None
+    for host in ("https://www.tefas.gov.tr", "https://fonturkey.com.tr"):
+        try:
+            body = json.dumps({"dil": "TR", "fonTipi": tip, "sfonTurKod": None, "fonKod": None, "fonGrup": None,
+                               "basTarih": start.strftime("%Y%m%d"), "bitTarih": today.strftime("%Y%m%d"), "fonTurKod": None,
+                               "fonUnvanTip": None, "kurucuKod": None, "fonTurAciklama": None}).encode()
+            d = json.loads(req(host + "/api/funds/fonGnlBlgSiraliGetirDosya", body, {
+                "Content-Type": "application/json", "Accept": "application/json, text/plain, */*", "Referer": host + "/"}))
+            rows = d.get("resultList") or d.get("data") or []
+            best = {}
+            for r in rows:
+                code = r.get("fonKodu") or r.get("FONKODU"); price = r.get("fiyat", r.get("FIYAT")); t = str(r.get("tarih") or r.get("TARIH") or "")
+                if code and isinstance(price, (int, float)) and price > 0 and t >= best.get(code, ("", 0))[0]:
+                    best[code] = (t, price)
+            if not best:
+                raise ValueError("boş yanıt")
+            for code, (_, price) in best.items():
+                out["funds"][code.upper()] = price
+            last = None
+            break
+        except Exception as e:
+            last = f"fon {tip} ({host}): " + repr(e)[:150]
+    if last:
+        out["errors"].append(last)
 
 # Yıllık TÜFE (TCMB)
 try:
